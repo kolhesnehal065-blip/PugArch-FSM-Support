@@ -804,8 +804,9 @@ export default function AdminView({ onLogout }: AdminViewProps) {
 
   // Filtered Tickets
   const filteredTickets = tickets.filter((t) => {
-    const matchesSearch = 
+    const matchesSearch =
       t.id.toLowerCase().includes(ticketSearch.toLowerCase()) ||
+      t.userId.toLowerCase().includes(ticketSearch.toLowerCase()) ||
       t.userName.toLowerCase().includes(ticketSearch.toLowerCase()) ||
       t.userPhone.toLowerCase().includes(ticketSearch.toLowerCase()) ||
       t.issueTitle.toLowerCase().includes(ticketSearch.toLowerCase());
@@ -834,12 +835,25 @@ export default function AdminView({ onLogout }: AdminViewProps) {
 
   // Filtered Users (Search by Email first, Phone second)
   const filteredUsers = users.filter((u) => {
+    const query = userSearch.toLowerCase().trim();
+    const contactNumber = u.contactNumber || u.phone;
     return (
-      u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
-      u.email.toLowerCase().includes(userSearch.toLowerCase()) ||
-      u.phone.includes(userSearch)
+      u.name.toLowerCase().includes(query) ||
+      u.email.toLowerCase().includes(query) ||
+      u.companyName.toLowerCase().includes(query) ||
+      contactNumber.includes(userSearch.trim())
     );
   });
+
+  const openUserTickets = (user: User) => {
+    setTicketSearch(user.id);
+    setTicketStatusFilter("all");
+    setTicketDateFilter("all");
+    setTicketDetailId(null);
+    setSelectedTicket(null);
+    setActiveTab("tickets");
+    window.history.pushState({}, "", "/admin/tickets");
+  };
 
   // Filtered Staff
   const filteredStaff = staff.filter((s) => {
@@ -1628,7 +1642,7 @@ export default function AdminView({ onLogout }: AdminViewProps) {
                     <Search className="absolute left-2.5 sm:left-3 top-2 sm:top-2.5 w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400" />
                     <input
                       type="text"
-                      placeholder="Search by name, email, or contact..."
+                      placeholder="Search contact, name, email, or company..."
                       value={userSearch}
                       onChange={(e) => setUserSearch(e.target.value)}
                       className="w-full text-[11px] sm:text-xs pl-8 sm:pl-9 pr-2.5 sm:pr-3 py-1.5 sm:py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 placeholder-slate-400"
@@ -1637,38 +1651,46 @@ export default function AdminView({ onLogout }: AdminViewProps) {
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[600px] sm:min-w-[720px] text-left text-[10px] sm:text-xs border-collapse">
+                  <table className="w-full min-w-[860px] sm:min-w-[980px] text-left text-[10px] sm:text-xs border-collapse">
                     <thead>
                       <tr className="border-b border-slate-100 text-slate-400 uppercase text-[8px] sm:text-[10px] font-bold">
+                        <th className="py-2 sm:py-3 px-2 sm:px-4">Contact Number</th>
                         <th className="py-2 sm:py-3 px-2 sm:px-4">User ID</th>
                         <th className="py-2 sm:py-3 px-2 sm:px-4">Full Name</th>
-                        <th className="py-2 sm:py-3 px-2 sm:px-4">Contact Credentials</th>
-                        <th className="py-2 sm:py-3 px-2 sm:px-4">Company Designation</th>
+                        <th className="py-2 sm:py-3 px-2 sm:px-4">Email Address</th>
+                        <th className="py-2 sm:py-3 px-2 sm:px-4">Company Name</th>
+                        <th className="py-2 sm:py-3 px-2 sm:px-4">Designation</th>
                         <th className="py-2 sm:py-3 px-2 sm:px-4">Linked Tickets</th>
-                        <th className="py-2 sm:py-3 px-2 sm:px-4 text-right hidden sm:table-cell">Register Date</th>
+                        <th className="py-2 sm:py-3 px-2 sm:px-4 text-right">Registration Date</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {filteredUsers.map((u) => {
                         const linked = tickets.filter(t => t.userId === u.id);
+                        const contactNumber = u.contactNumber || u.phone;
                         return (
                           <tr key={u.id} className="hover:bg-slate-50/50">
-                            <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 font-mono text-blue-600 font-semibold text-[10px] sm:text-xs">{u.id}</td>
-                            <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 font-bold text-slate-800 text-[10px] sm:text-xs">{u.name}</td>
-                            <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 space-y-0.5">
-                              <span className="block text-slate-700 font-semibold text-[10px] sm:text-xs">{u.email}</span>
-                              <span className="block text-[9px] sm:text-[10px] text-slate-400 font-mono">{u.phone}</span>
-                            </td>
                             <td className="py-2.5 sm:py-3.5 px-2 sm:px-4">
-                              <span className="block text-slate-700 font-semibold text-[10px] sm:text-xs">{u.companyName}</span>
-                              <span className="block text-[9px] sm:text-[10px] text-slate-400">{u.designation}</span>
-                            </td>
-                            <td className="py-2.5 sm:py-3.5 px-2 sm:px-4">
-                              <span className="bg-slate-100 text-slate-600 border border-slate-200/60 px-2 sm:px-2.5 py-0.5 rounded-full font-bold text-[10px] sm:text-xs">
-                                {linked.length} Tickets
+                              <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 font-mono text-[10px] sm:text-xs font-black text-blue-700 border border-blue-100">
+                                {contactNumber}
                               </span>
                             </td>
-                            <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 text-right text-slate-400 font-mono text-[10px] sm:text-xs hidden sm:table-cell">
+                            <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 font-mono text-blue-600 font-semibold text-[10px] sm:text-xs">{u.id}</td>
+                            <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 font-bold text-slate-800 text-[10px] sm:text-xs">{u.name}</td>
+                            <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 text-slate-700 font-semibold text-[10px] sm:text-xs">{u.email}</td>
+                            <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 text-slate-700 font-semibold text-[10px] sm:text-xs">{u.companyName}</td>
+                            <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 text-slate-500 text-[10px] sm:text-xs">{u.designation}</td>
+                            <td className="py-2.5 sm:py-3.5 px-2 sm:px-4">
+                              <button
+                                type="button"
+                                onClick={() => openUserTickets(u)}
+                                className="bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200/60 hover:border-blue-200 px-2 sm:px-2.5 py-0.5 rounded-full font-bold text-[10px] sm:text-xs transition-colors"
+                                title={`Open tickets linked to ${u.id}`}
+                              >
+                                {linked.length} Tickets
+                              </button>
+                            </td>
+                            <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 text-right text-slate-400 font-mono text-[10px] sm:text-xs">
                               {new Date(u.createdAt).toLocaleDateString()}
                             </td>
                           </tr>

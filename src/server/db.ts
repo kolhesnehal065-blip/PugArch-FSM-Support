@@ -370,11 +370,12 @@ async function getDatabase(): Promise<SQLiteDatabase> {
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      phone TEXT NOT NULL UNIQUE,
+      email TEXT NOT NULL,
+      contactNumber TEXT NOT NULL UNIQUE,
       designation TEXT NOT NULL,
       companyName TEXT NOT NULL,
-      createdAt TEXT NOT NULL
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS staff (
@@ -433,8 +434,11 @@ async function getDatabase(): Promise<SQLiteDatabase> {
       userName TEXT NOT NULL,
       timestamp TEXT NOT NULL
     );
+
+    CREATE INDEX IF NOT EXISTS idx_tickets_userId ON tickets(userId);
   `);
 
+  migrateSqliteUsers(database);
   seedDatabaseIfNeeded(database);
   return database;
 }
@@ -523,11 +527,12 @@ async function initializePostgres(pool: PgPool) {
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      phone TEXT NOT NULL UNIQUE,
+      email TEXT NOT NULL,
+      "contactNumber" TEXT NOT NULL UNIQUE,
       designation TEXT NOT NULL,
       "companyName" TEXT NOT NULL,
-      "createdAt" TEXT NOT NULL
+      "createdAt" TEXT NOT NULL,
+      "updatedAt" TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS staff (
@@ -586,9 +591,167 @@ async function initializePostgres(pool: PgPool) {
       "userName" TEXT NOT NULL,
       timestamp TEXT NOT NULL
     );
+
+    CREATE INDEX IF NOT EXISTS idx_tickets_user_id ON tickets("userId");
   `);
 
+  await migratePostgresUsers(pool);
   await seedPostgresIfNeeded(pool);
+}
+
+function getSqliteColumns(db: SQLiteDatabase, tableName: string): Set<string> {
+  const rows = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name: string }>;
+  return new Set(rows.map((row) => row.name));
+}
+
+function normalizeUserRow(row: any): User {
+  const contactNumber = String(row.contactNumber ?? row.phone ?? "").trim();
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    phone: contactNumber,
+    contactNumber,
+    designation: row.designation,
+    companyName: row.companyName,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt ?? row.createdAt,
+  };
+}
+
+function migrateSqliteUsers(db: SQLiteDatabase): void {
+  const columns = getSqliteColumns(db, "users");
+  const selectContact = columns.has("contactNumber") ? "contactNumber" : columns.has("phone") ? "phone" : "''";
+  const selectUpdatedAt = columns.has("updatedAt") ? "updatedAt" : "createdAt";
+  const rows = db.prepare(`
+    SELECT id, name, email, ${selectContact} AS contactNumber, designation, companyName, createdAt, ${selectUpdatedAt} AS updatedAt
+    FROM users
+    ORDER BY contactNumber ASC, createdAt ASC, id ASC
+  `).all() as any[];
+
+  const keepByContact = new Map<string, any>();
+  const duplicateIds = new Map<string, string>();
+  for (const row of rows) {
+    const contactNumber = String(row.contactNumber || "").trim();
+    if (!contactNumber) {
+      continue;
+    }
+
+    const existing = keepByContact.get(contactNumber);
+    if (!existing) {
+      keepByContact.set(contactNumber, row);
+      continue;
+    }
+
+    duplicateIds.set(row.id, existing.id);
+  }
+
+  db.exec("BEGIN");
+  try {
+    for (const [duplicateId, keeperId] of duplicateIds.entries()) {
+      db.prepare(`UPDATE tickets SET userId = ? WHERE userId = ?`).run(keeperId, duplicateId);
+    }
+
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS users_normalized (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        contactNumber TEXT NOT NULL UNIQUE,
+        designation TEXT NOT NULL,
+        companyName TEXT NOT NULL,
+        createdAt TEXT NOT NULL,
+        updatedAt TEXT NOT NULL
+      );
+      DELETE FROM users_normalized;
+    `);
+
+    const insertUser = db.prepare(`
+      INSERT INTO users_normalized (id, name, email, contactNumber, designation, companyName, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const row of keepByContact.values()) {
+      insertUser.run(
+        row.id,
+        row.name,
+        row.email,
+        String(row.contactNumber).trim(),
+        row.designation,
+        row.companyName,
+        row.createdAt,
+        row.updatedAt || row.createdAt
+      );
+    }
+
+    db.exec(`
+      DROP TABLE users;
+      ALTER TABLE users_normalized RENAME TO users;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_contactNumber_unique ON users(contactNumber);
+      CREATE INDEX IF NOT EXISTS idx_users_contactNumber ON users(contactNumber);
+      CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+      CREATE INDEX IF NOT EXISTS idx_users_createdAt ON users(createdAt);
+      CREATE INDEX IF NOT EXISTS idx_tickets_userId ON tickets(userId);
+    `);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+async function migratePostgresUsers(pool: PgPool): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const columnResult = await client.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_name = 'users' AND table_schema = current_schema()`
+    );
+    const columns = new Set(columnResult.rows.map((row: { column_name: string }) => row.column_name));
+    const fallbackContactColumn = columns.has("phone") ? `NULLIF(phone, '')` : "NULL";
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "contactNumber" TEXT`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "updatedAt" TEXT`);
+    await client.query(`UPDATE users SET "contactNumber" = COALESCE(NULLIF("contactNumber", ''), ${fallbackContactColumn}, id) WHERE "contactNumber" IS NULL OR "contactNumber" = ''`);
+    await client.query(`UPDATE users SET "updatedAt" = "createdAt" WHERE "updatedAt" IS NULL OR "updatedAt" = ''`);
+    await client.query(`
+      WITH ranked AS (
+        SELECT id, "contactNumber",
+          FIRST_VALUE(id) OVER (PARTITION BY "contactNumber" ORDER BY "createdAt" ASC, id ASC) AS keeper_id,
+          ROW_NUMBER() OVER (PARTITION BY "contactNumber" ORDER BY "createdAt" ASC, id ASC) AS row_num
+        FROM users
+        WHERE "contactNumber" IS NOT NULL AND "contactNumber" <> ''
+      )
+      UPDATE tickets
+      SET "userId" = ranked.keeper_id
+      FROM ranked
+      WHERE tickets."userId" = ranked.id AND ranked.row_num > 1
+    `);
+    await client.query(`
+      DELETE FROM users
+      USING (
+        SELECT id,
+          ROW_NUMBER() OVER (PARTITION BY "contactNumber" ORDER BY "createdAt" ASC, id ASC) AS row_num
+        FROM users
+        WHERE "contactNumber" IS NOT NULL AND "contactNumber" <> ''
+      ) duplicates
+      WHERE users.id = duplicates.id AND duplicates.row_num > 1
+    `);
+    await client.query(`ALTER TABLE users ALTER COLUMN "contactNumber" SET NOT NULL`);
+    await client.query(`ALTER TABLE users ALTER COLUMN "updatedAt" SET NOT NULL`);
+    await client.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_email_key`);
+    await client.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_phone_key`);
+    await client.query(`DROP INDEX IF EXISTS idx_users_contact_number_unique`);
+    await client.query(`CREATE UNIQUE INDEX idx_users_contact_number_unique ON users("contactNumber")`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_users_contact_number ON users("contactNumber")`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_users_created_at ON users("createdAt")`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_tickets_user_id ON tickets("userId")`);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 function countRows(db: SQLiteDatabase, tableName: string): number {
@@ -626,16 +789,16 @@ function seedDatabaseIfNeeded(db: SQLiteDatabase) {
   }
 
   const legacy = readLegacyDatabase();
-  const source = legacy ?? {
+  const source = normalizeUserSeedData(legacy ?? {
     users: SEED_USERS,
     staff: DEFAULT_STAFF,
     tickets: SEED_TICKETS,
     auditLogs: SEED_AUDIT_LOGS,
-  };
+  });
 
   const insertUser = db.prepare(`
-    INSERT OR REPLACE INTO users (id, name, email, phone, designation, companyName, createdAt)
-    VALUES (@id, @name, @email, @phone, @designation, @companyName, @createdAt)
+    INSERT OR REPLACE INTO users (id, name, email, contactNumber, designation, companyName, createdAt, updatedAt)
+    VALUES (@id, @name, @email, @contactNumber, @designation, @companyName, @createdAt, @updatedAt)
   `);
   const insertStaff = db.prepare(`
     INSERT OR REPLACE INTO staff (id, name, email, phone, password, status, createdAt)
@@ -656,7 +819,17 @@ function seedDatabaseIfNeeded(db: SQLiteDatabase) {
   `);
 
   for (const user of source.users) {
-    insertUser.run(user as any);
+    const contactNumber = user.contactNumber || user.phone;
+    insertUser.run({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      contactNumber,
+      designation: user.designation,
+      companyName: user.companyName,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt || user.createdAt,
+    } as any);
   }
   for (const staff of source.staff) {
     insertStaff.run(staff as any);
@@ -688,22 +861,22 @@ async function seedPostgresIfNeeded(pool: PgPool) {
   }
 
   const legacy = readLegacyDatabase();
-  const source = legacy ?? {
+  const source = normalizeUserSeedData(legacy ?? {
     users: SEED_USERS,
     staff: DEFAULT_STAFF,
     tickets: SEED_TICKETS,
     auditLogs: SEED_AUDIT_LOGS,
-  };
+  });
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     for (const user of source.users) {
       await client.query(
-        `INSERT INTO users (id, name, email, phone, designation, "companyName", "createdAt")
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO users (id, name, email, "contactNumber", designation, "companyName", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (id) DO NOTHING`,
-        [user.id, user.name, user.email, user.phone, user.designation, user.companyName, user.createdAt]
+        [user.id, user.name, user.email, user.contactNumber || user.phone, user.designation, user.companyName, user.createdAt, user.updatedAt || user.createdAt]
       );
     }
     for (const staff of source.staff) {
@@ -817,6 +990,45 @@ function mapChatbotInteractionRow(row: any): ChatbotInteraction {
   };
 }
 
+function normalizeUserSeedData(source: LegacyDBStructure): LegacyDBStructure {
+  const usersByContact = new Map<string, User>();
+  const userIdMap = new Map<string, string>();
+
+  const sortedUsers = [...source.users].sort((left, right) => {
+    const createdDiff = new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime();
+    return createdDiff || left.id.localeCompare(right.id);
+  });
+
+  for (const user of sortedUsers) {
+    const contactNumber = String(user.contactNumber || user.phone || "").trim();
+    if (!contactNumber) {
+      continue;
+    }
+
+    const normalizedUser: User = {
+      ...user,
+      phone: contactNumber,
+      contactNumber,
+      updatedAt: user.updatedAt || user.createdAt,
+    };
+    const existing = usersByContact.get(contactNumber);
+    if (!existing) {
+      usersByContact.set(contactNumber, normalizedUser);
+    } else {
+      userIdMap.set(user.id, existing.id);
+    }
+  }
+
+  return {
+    ...source,
+    users: [...usersByContact.values()],
+    tickets: source.tickets.map((ticket) => ({
+      ...ticket,
+      userId: userIdMap.get(ticket.userId) || ticket.userId,
+    })),
+  };
+}
+
 async function addAuditLog(action: string, userId: string, userName: string) {
   if (USE_POSTGRES) {
     const pool = await getPostgresPool();
@@ -862,60 +1074,93 @@ export const dbService = {
     if (USE_POSTGRES) {
       const pool = await getPostgresPool();
       const result = await pool.query(`SELECT * FROM users ORDER BY "createdAt" DESC`);
-      return result.rows as User[];
+      return result.rows.map(normalizeUserRow);
     }
 
     const db = await getDatabase();
-    return db.prepare(`SELECT * FROM users ORDER BY createdAt DESC`).all() as unknown as User[];
+    return (db.prepare(`SELECT * FROM users ORDER BY createdAt DESC`).all() as any[]).map(normalizeUserRow);
+  },
+
+  async getUserByContactNumber(contactNumber: string): Promise<User | undefined> {
+    if (USE_POSTGRES) {
+      const pool = await getPostgresPool();
+      const result = await pool.query(`SELECT * FROM users WHERE "contactNumber" = $1 LIMIT 1`, [contactNumber]);
+      return result.rows[0] ? normalizeUserRow(result.rows[0]) : undefined;
+    }
+
+    const db = await getDatabase();
+    const row = db.prepare(`SELECT * FROM users WHERE contactNumber = ? LIMIT 1`).get(contactNumber) as any | undefined;
+    return row ? normalizeUserRow(row) : undefined;
   },
 
   async addUser(user: Omit<User, "id" | "createdAt">): Promise<User> {
+    const contactNumber = String(user.contactNumber || user.phone || "").trim();
+    const nextUserData = {
+      name: user.name.trim(),
+      email: user.email.trim(),
+      contactNumber,
+      designation: user.designation.trim(),
+      companyName: user.companyName.trim(),
+    };
+
     if (USE_POSTGRES) {
       const pool = await getPostgresPool();
-      const existing = await pool.query<User>(
-        `SELECT * FROM users WHERE lower(email) = lower($1) OR phone = $2 LIMIT 1`,
-        [user.email, user.phone]
-      );
-
-      if (existing.rows[0]) {
-        return existing.rows[0];
-      }
-
+      const now = new Date().toISOString();
       const newUser: User = {
-        ...user,
+        ...nextUserData,
+        phone: contactNumber,
         id: makeId("USR"),
-        createdAt: new Date().toISOString(),
+        createdAt: now,
+        updatedAt: now,
       };
 
-      await pool.query(
-        `INSERT INTO users (id, name, email, phone, designation, "companyName", "createdAt")
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [newUser.id, newUser.name, newUser.email, newUser.phone, newUser.designation, newUser.companyName, newUser.createdAt]
+      const upserted = await pool.query(
+        `INSERT INTO users (id, name, email, "contactNumber", designation, "companyName", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT ("contactNumber") DO UPDATE
+         SET name = EXCLUDED.name,
+             email = EXCLUDED.email,
+             designation = EXCLUDED.designation,
+             "companyName" = EXCLUDED."companyName",
+             "updatedAt" = EXCLUDED."updatedAt"
+         RETURNING *`,
+        [newUser.id, newUser.name, newUser.email, contactNumber, newUser.designation, newUser.companyName, newUser.createdAt, newUser.updatedAt]
       );
 
-      await addAuditLog(`Created user profile for ${user.name} (${user.email})`, "SYSTEM", "System");
-      return newUser;
+      if (upserted.rows[0]?.id === newUser.id) {
+        await addAuditLog(`Created user profile for ${user.name} (${user.email})`, "SYSTEM", "System");
+      }
+      return normalizeUserRow(upserted.rows[0]);
     }
 
     const db = await getDatabase();
     const existing = db
-      .prepare(`SELECT * FROM users WHERE lower(email) = lower(?) OR phone = ? LIMIT 1`)
-      .get(user.email, user.phone) as unknown as User | undefined;
+      .prepare(`SELECT * FROM users WHERE contactNumber = ? LIMIT 1`)
+      .get(contactNumber) as any | undefined;
 
     if (existing) {
-      return existing;
+      const updatedAt = new Date().toISOString();
+      db.prepare(`
+        UPDATE users
+        SET name = ?, email = ?, designation = ?, companyName = ?, updatedAt = ?
+        WHERE id = ?
+      `).run(nextUserData.name, nextUserData.email, nextUserData.designation, nextUserData.companyName, updatedAt, existing.id);
+      const updated = db.prepare(`SELECT * FROM users WHERE id = ?`).get(existing.id) as any;
+      return normalizeUserRow(updated);
     }
 
     const newUser: User = {
-      ...user,
+      ...nextUserData,
+      phone: contactNumber,
       id: makeId("USR"),
       createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
 
     db.prepare(
-      `INSERT INTO users (id, name, email, phone, designation, companyName, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(newUser.id, newUser.name, newUser.email, newUser.phone, newUser.designation, newUser.companyName, newUser.createdAt);
+      `INSERT INTO users (id, name, email, contactNumber, designation, companyName, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(newUser.id, newUser.name, newUser.email, contactNumber, newUser.designation, newUser.companyName, newUser.createdAt, newUser.updatedAt);
 
     await addAuditLog(`Created user profile for ${user.name} (${user.email})`, "SYSTEM", "System");
     return newUser;
@@ -1076,6 +1321,18 @@ export const dbService = {
     const db = await getDatabase();
     const row = db.prepare(`SELECT * FROM tickets WHERE id = ?`).get(id) as unknown as any | undefined;
     return row ? mapTicketRow(row) : undefined;
+  },
+
+  async getTicketsByUserId(userId: string): Promise<Ticket[]> {
+    if (USE_POSTGRES) {
+      const pool = await getPostgresPool();
+      const result = await pool.query(`SELECT * FROM tickets WHERE "userId" = $1 ORDER BY "createdAt" DESC`, [userId]);
+      return result.rows.map(mapTicketRow);
+    }
+
+    const db = await getDatabase();
+    const rows = db.prepare(`SELECT * FROM tickets WHERE userId = ? ORDER BY createdAt DESC`).all(userId) as any[];
+    return rows.map(mapTicketRow);
   },
 
   async addTicket(ticketData: Omit<Ticket, "id" | "createdAt" | "closedAt">): Promise<Ticket> {

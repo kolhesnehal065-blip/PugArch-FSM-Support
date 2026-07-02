@@ -1048,6 +1048,36 @@ app.get("/api/tickets", asyncHandler(async (req, res) => {
   res.json(tickets);
 }));
 
+app.post("/api/tickets/history", asyncHandler(async (req, res) => {
+  const contactNumber = cleanString(req.body?.contactNumber);
+  const verification = req.body?.verification ?? { method: "contact_number" };
+  const phoneError = validateContactNumber(contactNumber);
+
+  if (phoneError) {
+    return res.status(400).json({ error: phoneError, tickets: [] });
+  }
+
+  if (verification?.method && verification.method !== "contact_number") {
+    return res.status(400).json({ error: "Unsupported ticket history verification method.", tickets: [] });
+  }
+
+  const user = await dbService.getUserByContactNumber(contactNumber);
+  if (!user) {
+    return res.json({
+      tickets: [],
+      message: "No ticket history found for this contact number.",
+      verification: { method: "contact_number", status: "verified" },
+    });
+  }
+
+  const tickets = await dbService.getTicketsByUserId(user.id);
+  res.json({
+    tickets,
+    message: tickets.length ? "" : "No ticket history found for this contact number.",
+    verification: { method: "contact_number", status: "verified" },
+  });
+}));
+
 app.post("/api/tickets", async (req, res) => {
   const {
     name,
@@ -1084,6 +1114,7 @@ app.post("/api/tickets", async (req, res) => {
       name: userName,
       email: userEmail,
       phone: userPhone,
+      contactNumber: userPhone,
       designation: cleanString(designation, "Field Worker"),
       companyName: cleanString(companyName, "PugArch Client"),
     });
@@ -1208,7 +1239,7 @@ app.post("/api/tickets", async (req, res) => {
   } catch (err: any) {
     console.error("Error creating ticket:", err);
     if (isUniqueConstraintError(err)) {
-      return res.status(409).json({ error: "A user with this email or contact number already exists with different details." });
+      return res.status(409).json({ error: "A user with this contact number already exists." });
     }
     res.status(500).json({ error: err?.message || "Failed to generate ticket" });
   }

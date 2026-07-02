@@ -1,11 +1,13 @@
 export interface User {
   id: string;
   name: string;
+  contactNumber?: string;
   email: string;
   phone: string;
   designation: string;
   companyName: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface SupportStaff {

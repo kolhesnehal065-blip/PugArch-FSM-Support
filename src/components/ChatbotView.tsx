@@ -160,6 +160,10 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
   // User tickets local history
   const [userTickets, setUserTickets] = useState<Ticket[]>([]);
   const [isSyncingTickets, setIsSyncingTickets] = useState(false);
+  const [historyContactNumber, setHistoryContactNumber] = useState("");
+  const [historyError, setHistoryError] = useState("");
+  const [historyMessage, setHistoryMessage] = useState("Enter your registered contact number to view your ticket history.");
+  const [hasLoadedHistory, setHasLoadedHistory] = useState(false);
 
   const escalationEmailError = validateEmailAddress(escalationDetails.email);
   const escalationPhoneError = validateContactNumber(escalationDetails.phone);
@@ -183,32 +187,42 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
     );
   };
 
-  const syncUserTicketsWithServer = async () => {
-    const savedTickets = localStorage.getItem("pugarch_user_tickets");
-    let localTickets: Ticket[] = [];
+  const loadTicketHistory = async (contactNumber = historyContactNumber) => {
+    const normalizedContactNumber = sanitizeContactNumber(contactNumber);
+    const phoneError = validateContactNumber(normalizedContactNumber);
+    setHistoryContactNumber(normalizedContactNumber);
+    setHistoryError(phoneError);
 
-    try {
-      if (savedTickets) {
-        localTickets = JSON.parse(savedTickets);
-      }
-    } catch (e) {
-      console.error(e);
+    if (phoneError) {
+      setHasLoadedHistory(false);
+      setUserTickets([]);
+      return;
     }
 
     setIsSyncingTickets(true);
     try {
-      const res = await fetch("/api/tickets");
-      if (res.ok) {
-        const serverTickets: Ticket[] = await res.json();
-        const updatedTickets = mergeTickets(localTickets, serverTickets);
-        setUserTickets(updatedTickets);
-        localStorage.setItem("pugarch_user_tickets", JSON.stringify(updatedTickets));
+      const res = await fetch("/api/tickets/history", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contactNumber: normalizedContactNumber,
+          verification: { method: "contact_number" },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to load ticket history.");
       }
+
+      const serverTickets: Ticket[] = Array.isArray(data?.tickets) ? data.tickets : [];
+      setUserTickets(mergeTickets([], serverTickets));
+      setHistoryMessage(data?.message || (serverTickets.length ? "" : "No ticket history found for this contact number."));
+      setHasLoadedHistory(true);
     } catch (err) {
-      console.error("Failed to sync tickets with server:", err);
-      if (localTickets.length > 0) {
-        setUserTickets(localTickets);
-      }
+      console.error("Failed to load ticket history:", err);
+      setUserTickets([]);
+      setHasLoadedHistory(true);
+      setHistoryMessage(err instanceof Error ? err.message : "Unable to load ticket history. Please try again.");
     } finally {
       setIsSyncingTickets(false);
     }
@@ -640,10 +654,9 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
       }
       setIsTyping(false);
 
-      // Save ticket in LocalHistory
-      const updatedTickets = [newTicket, ...userTickets];
-      setUserTickets(updatedTickets);
-      localStorage.setItem("pugarch_user_tickets", JSON.stringify(updatedTickets));
+      if (hasLoadedHistory && historyContactNumber === newTicket.userPhone) {
+        setUserTickets((currentTickets) => mergeTickets(currentTickets, [newTicket]));
+      }
 
       const responseText = selectedLanguage === "en"
         ? `🎉 **Support Ticket Raised Successfully!**\n\n- **Ticket ID:** \`${newTicket.id}\`\n- **Status:** \`${newTicket.status.toUpperCase()}\`\n\nWe have dispatched notification emails to our engineering dispatch hub. A technician will contact you directly at **${newTicket.userPhone}** or **${newTicket.userEmail}** within 1 business day.\n\nYou can track the live status of this ticket anytime in your **Ticket History** (top right icon).`
@@ -728,12 +741,6 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
 
   // Load chat session & history on mount
   useEffect(() => {
-    // Load local tickets history
-    const savedTickets = localStorage.getItem("pugarch_user_tickets");
-    if (savedTickets) {
-      setUserTickets(JSON.parse(savedTickets));
-    }
-
     // Load local conversation
     const savedChat = localStorage.getItem("pugarch_chatbot_chat");
     if (savedChat) {
@@ -743,11 +750,6 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
       triggerWelcomeMessage();
     }
   }, [selectedLanguage]);
-
-  // Synchronize tickets with the server on component mount
-  useEffect(() => {
-    syncUserTicketsWithServer();
-  }, []);
 
   // Synchronize and persist conversation
   useEffect(() => {
@@ -1191,10 +1193,9 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
       }
       setIsTyping(false);
 
-      // Save ticket in LocalHistory
-      const updatedTickets = [newTicket, ...userTickets];
-      setUserTickets(updatedTickets);
-      localStorage.setItem("pugarch_user_tickets", JSON.stringify(updatedTickets));
+      if (hasLoadedHistory && historyContactNumber === newTicket.userPhone) {
+        setUserTickets((currentTickets) => mergeTickets(currentTickets, [newTicket]));
+      }
 
       const responseText = selectedLanguage === "en"
         ? `🎉 **Support Ticket Raised Successfully!**\n\n- **Ticket ID:** \`${newTicket.id}\`\n- **Status:** \`${newTicket.status.toUpperCase()}\`\n\nWe have dispatched notification emails to our engineering dispatch hub. A technician will contact you directly at **${newTicket.userPhone}** or **${newTicket.userEmail}** within 1 business day.\n\nYou can track the live status of this ticket anytime in your **Ticket History** (top right icon).`
@@ -1256,7 +1257,6 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
           <button 
             onClick={() => {
               setShowHistoryView(true);
-              syncUserTicketsWithServer();
             }}
             className="p-1.5 sm:p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500 hover:text-slate-800 relative"
             title="Ticket History"
@@ -1834,7 +1834,7 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
                 </h3>
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={syncUserTicketsWithServer}
+                    onClick={() => loadTicketHistory()}
                     disabled={isSyncingTickets}
                     className="p-1 hover:bg-slate-800 rounded-lg text-slate-300 hover:text-white transition-all disabled:opacity-50"
                     title="Refresh Ticket Statuses"
@@ -1847,13 +1847,65 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
                 </div>
               </div>
 
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  loadTicketHistory();
+                }}
+                className="border-b border-slate-200 bg-white p-3 space-y-2"
+              >
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Registered Contact Number
+                </label>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Phone className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-slate-400" />
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      value={historyContactNumber}
+                      onChange={(event) => {
+                        const phone = sanitizeContactNumber(event.target.value);
+                        setHistoryContactNumber(phone);
+                        setHistoryError(phone ? validateContactNumber(phone) : "");
+                        setHasLoadedHistory(false);
+                        setUserTickets([]);
+                      }}
+                      placeholder="Enter 10-digit contact number"
+                      className={`w-full rounded-xl border bg-slate-50 py-2 pl-8 pr-3 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 ${
+                        historyError ? "border-red-300 bg-red-50" : "border-slate-200"
+                      }`}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isSyncingTickets}
+                    className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-slate-700 disabled:opacity-50"
+                  >
+                    {isSyncingTickets ? "Checking..." : "View"}
+                  </button>
+                </div>
+                {historyError ? (
+                  <p className="text-[10px] font-semibold text-red-600">{historyError}</p>
+                ) : (
+                  <p className="text-[10px] text-slate-400">OTP verification can be added to this step later.</p>
+                )}
+              </form>
+
               {/* Ticket List */}
               <div className="flex-1 overflow-y-auto overflow-x-hidden p-2.5 sm:p-3 lg:p-4 space-y-3 sm:space-y-4 bg-slate-50">
-                {userTickets.length === 0 ? (
+                {!hasLoadedHistory ? (
                   <div className="flex flex-col items-center justify-center h-64 text-center p-6">
                     <History className="w-12 h-12 text-slate-300 mb-2" />
-                    <p className="text-sm font-medium text-slate-600">{t[selectedLanguage].noHistory}</p>
-                    <p className="text-xs text-slate-400 mt-1">Tickets created here persist in your local storage cache.</p>
+                    <p className="text-sm font-medium text-slate-600">Enter your contact number to view ticket history.</p>
+                    <p className="text-xs text-slate-400 mt-1">Only tickets linked to that registered contact number will be shown.</p>
+                  </div>
+                ) : userTickets.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-64 text-center p-6">
+                    <History className="w-12 h-12 text-slate-300 mb-2" />
+                    <p className="text-sm font-medium text-slate-600">{historyMessage || "No ticket history found for this contact number."}</p>
+                    <p className="text-xs text-slate-400 mt-1">Please confirm the number used while creating the ticket.</p>
                   </div>
                 ) : (
                   userTickets.map((t) => (
