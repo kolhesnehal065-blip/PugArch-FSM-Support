@@ -26,6 +26,8 @@ export interface ChatMessage {
   timestamp: string;
   type?: "text" | "image" | "voice";
   mediaUrl?: string;
+  /** Issue code for solution messages — used to re-translate when language changes */
+  issueCode?: string;
 }
 
 export interface Ticket {

@@ -651,6 +651,7 @@ function normalizeConversation(value: unknown): ChatMessage[] {
       timestamp: cleanString(message?.timestamp, new Date().toISOString()),
       ...(message?.type ? { type: message.type } : {}),
       ...(message?.mediaUrl ? { mediaUrl: message.mediaUrl } : {}),
+      ...(message?.issueCode ? { issueCode: message.issueCode } : {}),
     };
   });
 }

@@ -751,6 +751,44 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
     }
   }, [selectedLanguage]);
 
+  // Re-translate any solution messages in the chat when language changes
+  useEffect(() => {
+    const solutionMessages = messages.filter((msg) => msg.issueCode && msg.sender === "bot");
+    if (solutionMessages.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      const updates: Record<number, string> = {};
+      for (let i = 0; i < messages.length; i++) {
+        const msg = messages[i];
+        if (!msg.issueCode || msg.sender !== "bot") continue;
+        try {
+          const res = await fetch(`/api/issues/${msg.issueCode}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ language: selectedLanguage }),
+          });
+          const data = await res.json();
+          if (!cancelled && data.solution) {
+            updates[i] = formatIssueResponse(data.issueTitle, data.solution);
+          }
+        } catch {
+          // Keep original text on failure
+        }
+      }
+      if (!cancelled && Object.keys(updates).length > 0) {
+        setMessages((prev) =>
+          prev.map((msg, i) =>
+            updates[i] !== undefined ? { ...msg, message: updates[i] } : msg
+          )
+        );
+      }
+    })();
+
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedLanguage]);
+
   // Synchronize and persist conversation
   useEffect(() => {
     if (messages.length > 0) {
@@ -789,13 +827,14 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
   };
 
   // Helper: push message safely
-  const pushMessage = (sender: "user" | "bot" | "staff", text: string, type: "text" | "image" | "voice" = "text", mediaUrl?: string) => {
+  const pushMessage = (sender: "user" | "bot" | "staff", text: string, type: "text" | "image" | "voice" = "text", mediaUrl?: string, issueCode?: string) => {
     const newMessage: ChatMessage = {
       sender,
       message: text,
       timestamp: new Date().toISOString(),
       type,
-      mediaUrl
+      mediaUrl,
+      ...(issueCode ? { issueCode } : {}),
     };
     setMessages((prev) => [...prev, newMessage]);
   };
@@ -904,19 +943,19 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
       setIsTyping(false);
 
       if (data.solution) {
-        pushMessage("bot", formatIssueResponse(data.issueTitle, data.solution));
+        pushMessage("bot", formatIssueResponse(data.issueTitle, data.solution), "text", undefined, subCode);
         handleIssueMatch(subCode, data.issueTitle);
       } else {
         // Fallback local lookup
         const matchedIssue = ISSUES[subCode];
-        pushMessage("bot", formatIssueResponse(matchedIssue.title, matchedIssue.solution));
+        pushMessage("bot", formatIssueResponse(matchedIssue.title, matchedIssue.solution), "text", undefined, subCode);
         handleIssueMatch(subCode, matchedIssue.title);
       }
     } catch (err) {
       console.error("Failed to fetch translation, serving local static fallback:", err);
       setIsTyping(false);
       const matchedIssue = ISSUES[subCode];
-      pushMessage("bot", formatIssueResponse(matchedIssue.title, matchedIssue.solution));
+      pushMessage("bot", formatIssueResponse(matchedIssue.title, matchedIssue.solution), "text", undefined, subCode);
       handleIssueMatch(subCode, matchedIssue.title);
     }
   };
