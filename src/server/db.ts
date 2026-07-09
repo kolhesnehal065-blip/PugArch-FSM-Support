@@ -739,6 +739,9 @@ async function migratePostgresUsers(pool: PgPool): Promise<void> {
     await client.query(`ALTER TABLE users ALTER COLUMN "updatedAt" SET NOT NULL`);
     await client.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_email_key`);
     await client.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_phone_key`);
+    // Drop the legacy phone column if it still exists — the INSERT in addUser only
+    // provides contactNumber, so a NOT NULL phone column causes ticket creation to fail.
+    await client.query(`ALTER TABLE users DROP COLUMN IF EXISTS phone`);
     await client.query(`DROP INDEX IF EXISTS idx_users_contact_number_unique`);
     await client.query(`CREATE UNIQUE INDEX idx_users_contact_number_unique ON users("contactNumber")`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_users_contact_number ON users("contactNumber")`);
