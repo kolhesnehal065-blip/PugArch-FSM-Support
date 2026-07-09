@@ -33,6 +33,30 @@ const CATEGORY_BY_CODE = Object.values(ISSUES).reduce<Record<string, string>>((a
   return acc;
 }, {});
 
+// Localized labels for interactive ticket collection fields
+const FIELD_LABELS: Record<string, Record<string, string>> = {
+  name:            { en: "Full Name",        hi: "पूरा नाम",          mr: "पूर्ण नाव",          or: "ସମ୍ପୂର୍ଣ୍ଣ ନାମ" },
+  email:           { en: "Email Address",    hi: "ईमेल पता",           mr: "ईमेल पत्ता",          or: "ଇମେଲ୍ ଠିକଣା" },
+  phone:           { en: "Contact Number",   hi: "संपर्क नंबर",        mr: "संपर्क क्रमांक",      or: "ସମ୍ପର୍କ ନମ୍ବର" },
+  companyName:     { en: "Company Name",     hi: "कंपनी का नाम",       mr: "कंपनीचे नाव",         or: "କମ୍ପାନୀ ନାମ" },
+  designation:     { en: "Designation",      hi: "पद",                 mr: "पद",                  or: "ପଦବୀ" },
+  selfie:          { en: "Selfie Image",      hi: "सेल्फी छवि",         mr: "सेल्फी प्रतिमा",      or: "ସେଲଫି ଫଟୋ" },
+  currentLocation: { en: "Current Location", hi: "वर्तमान स्थान",     mr: "वर्तमान स्थान",       or: "ବର୍ତ୍ତମାନ ସ୍ଥାନ" },
+  kmlFile:         { en: "KML File",          hi: "KML फ़ाइल",           mr: "KML फाईल",            or: "KML ଫାଇଲ୍" },
+};
+
+// Localized "Interactive Ticket Mode" banner text
+const INTERACTIVE_MODE_LABELS: Record<string, string> = {
+  en: "Interactive Ticket Mode",
+  hi: "इंटरैक्टिव टिकट मोड",
+  mr: "इंटरॅक्टिव तिकीट मोड",
+  or: "ଇଣ୍ଟରଆକ୍ଟିଭ ଟିକେଟ ମୋଡ",
+};
+
+function getLocalizedFieldLabel(key: string, lang: string): string {
+  return FIELD_LABELS[key]?.[lang] || FIELD_LABELS[key]?.en || key;
+}
+
 function formatIssueResponse(title: string, solution: string): string {
   return `### ${title}\n\n${solution}`;
 }
@@ -734,7 +758,9 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
     if (collectingIssueCode) {
       const fields = ISSUE_FIELDS[collectingIssueCode];
       const currentField = fields[currentFieldIdx];
-      return `${selectedLanguage === "en" ? "Enter" : "दर्ज करें"} ${currentField.label}...`;
+      const localizedLabel = getLocalizedFieldLabel(currentField.key, selectedLanguage);
+      const enterWord = selectedLanguage === "en" ? "Enter" : selectedLanguage === "hi" ? "दर्ज करें" : selectedLanguage === "mr" ? "प्रविष्ट करा" : "ପ୍ରଦାନ କରନ୍ତୁ";
+      return `${enterWord} ${localizedLabel}...`;
     }
     return t[selectedLanguage].placeholder;
   };
@@ -858,13 +884,14 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
       
       const fields = ISSUE_FIELDS[issueCode];
       if (fields && fields.length > 0) {
+        const firstFieldLabel = getLocalizedFieldLabel(fields[0].key, selectedLanguage);
         const introMsg = selectedLanguage === "en"
-          ? `To register this and auto-generate your support ticket, I will collect some required information. Let's start with your **${fields[0].label}**:`
+          ? `To register this and auto-generate your support ticket, I will collect some required information. Let's start with your **${firstFieldLabel}**:`
           : selectedLanguage === "hi"
-          ? `इसे पंजीकृत करने और आपका सहायता टिकट स्वतः उत्पन्न करने के लिए, मैं कुछ आवश्यक जानकारी एकत्र करूँगा। आइए आपके **${fields[0].label}** से शुरू करें:`
+          ? `इसे पंजीकृत करने और आपका सहायता टिकट स्वतः उत्पन्न करने के लिए, मैं कुछ आवश्यक जानकारी एकत्र करूँगा। आइए आपके **${firstFieldLabel}** से शुरू करें:`
           : selectedLanguage === "mr"
-          ? `या समस्येची नोंद करण्यासाठी आणि सपोर्ट तिकीट तयार करण्यासाठी, मी काही आवश्यक माहिती गोळा करतो. सुरवातीला आपले **${fields[0].label}** सांगा:`
-          : `ଏହାକୁ ପଞ୍ଜୀକୃତ କରିବା ପାଇଁ ଏବଂ ସପୋର୍ଟ ଟିକେଟ୍ ସୃଷ୍ଟି କରିବା ପାଇଁ, ମୁଁ କିଛି ଆବଶ୍ୟକୀୟ ବିବରଣୀ ସଂଗ୍ରହ କରିବି। ଆସନ୍ତୁ ଆପଣଙ୍କର **${fields[0].label}** ରୁ ଆରମ୍ଭ କରିବା:`;
+          ? `या समस्येची नोंद करण्यासाठी आणि सपोर्ट तिकीट तयार करण्यासाठी, मी काही आवश्यक माहिती गोळा करतो. सुरवातीला आपले **${firstFieldLabel}** सांगा:`
+          : `ଏହାକୁ ପଞ୍ଜୀକୃତ କରିବା ପାଇଁ ଏବଂ ସପୋର୍ଟ ଟିକେଟ୍ ସୃଷ୍ଟି କରିବା ପାଇଁ, ମୁଁ କିଛି ଆବଶ୍ୟକୀୟ ବିବରଣୀ ସଂଗ୍ରହ କରିବି। ଆସନ୍ତୁ ଆପଣଙ୍କର **${firstFieldLabel}** ରୁ ଆରମ୍ଭ କରିବା:`;
 
         setIsTyping(true);
         setTimeout(() => {
@@ -1695,7 +1722,7 @@ export default function ChatbotView({ onAdminLoginClick }: ChatbotViewProps) {
           <span className="flex min-w-0 items-start gap-1.5">
             <Info className="w-4 h-4 text-blue-500" />
             <span>
-              {selectedLanguage === "en" ? "Interactive Ticket Mode" : "इंटरैक्टिव टिकट मोड"} (Step {currentFieldIdx + 1} of {ISSUE_FIELDS[collectingIssueCode]?.length || 0}): <strong>{ISSUE_FIELDS[collectingIssueCode]?.[currentFieldIdx]?.label}</strong>
+              {INTERACTIVE_MODE_LABELS[selectedLanguage] || INTERACTIVE_MODE_LABELS.en} (Step {currentFieldIdx + 1} of {ISSUE_FIELDS[collectingIssueCode]?.length || 0}): <strong>{getLocalizedFieldLabel(ISSUE_FIELDS[collectingIssueCode]?.[currentFieldIdx]?.key, selectedLanguage)}</strong>
             </span>
           </span>
           <button 
