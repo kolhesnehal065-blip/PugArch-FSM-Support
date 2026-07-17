@@ -776,6 +776,135 @@ export default function AdminView({ onLogout, loggedInStaff }: AdminViewProps) {
 
   const resetAnalyticsFilters = () => setAnalyticsFilters(defaultAnalyticsFilters);
 
+  const downloadReport = () => {
+    if (!filteredAnalytics) return;
+    const m = filteredAnalytics.metrics;
+    const now = new Date();
+    const dateLabel = now.toISOString().slice(0, 10);
+    const filterDesc = analyticsFilters.dateRange !== "all"
+      ? DATE_RANGE_OPTIONS.find((o) => o.value === analyticsFilters.dateRange)?.label ?? "Filtered"
+      : "All Time";
+
+    const csv: string[] = [];
+
+    const row = (...cols: (string | number)[]) =>
+      cols.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",");
+
+    // ── Section 1: Report Header ──────────────────────────────────────────
+    csv.push(row("PugArch FSM Support — Analytics Report"));
+    csv.push(row("Generated", now.toLocaleString()));
+    csv.push(row("Date Filter", filterDesc));
+    if (analyticsFilters.category !== "all") csv.push(row("Category Filter", analyticsFilters.category));
+    if (analyticsFilters.subCategory !== "all") csv.push(row("Sub-Category Filter", analyticsFilters.subCategory));
+    if (analyticsFilters.language !== "all") csv.push(row("Language Filter", analyticsFilters.language));
+    if (analyticsFilters.status !== "all") csv.push(row("Status Filter", analyticsFilters.status));
+    csv.push("");
+
+    // ── Section 2: Summary Metrics ────────────────────────────────────────
+    csv.push(row("SUMMARY METRICS"));
+    csv.push(row("Metric", "Value"));
+    csv.push(row("Total Tickets", m.totalTickets));
+    csv.push(row("Pending Tickets", m.pendingTickets));
+    csv.push(row("In Investigation (Assigned)", m.activeTickets));
+    csv.push(row("Closed / Resolved Tickets", m.closedTickets));
+    csv.push(row("Avg Resolution Time (hrs)", m.avgResolutionTimeHrs));
+    csv.push(row("Total Chatbot Queries", m.totalChatbotQueries));
+    csv.push(row("Total Categories Selected", m.totalCategoriesSelected));
+    csv.push(row("Total Sub-Categories Selected", m.totalSubCategoriesSelected));
+    csv.push(row("Total AI Solutions Provided", m.totalSolutionsProvided));
+    csv.push(row("Total Tickets Raised", m.totalTicketsGenerated));
+    csv.push(row("Ticket Conversion Rate (%)", m.ticketConversionRate));
+    csv.push("");
+
+    // ── Section 3: Ticket Category Distribution ───────────────────────────
+    csv.push(row("TICKET CATEGORY DISTRIBUTION"));
+    csv.push(row("Category", "Ticket Count"));
+    for (const item of filteredAnalytics.categoryDistribution) {
+      csv.push(row(item.name, item.value));
+    }
+    csv.push("");
+
+    // ── Section 4: Chatbot Category Distribution ──────────────────────────
+    csv.push(row("CHATBOT CATEGORY INTERACTIONS"));
+    csv.push(row("Category", "Interaction Count"));
+    for (const item of filteredAnalytics.chatbotCategoryDistribution) {
+      csv.push(row(item.name, item.value));
+    }
+    csv.push("");
+
+    // ── Section 5: Sub-Category (Issue Code) Distribution ─────────────────
+    csv.push(row("SUB-CATEGORY ISSUE DISTRIBUTION"));
+    csv.push(row("Issue Code", "Issue Title", "Count"));
+    for (const item of filteredAnalytics.chatbotSubCategoryDistribution) {
+      const [code, ...titleParts] = item.name.split("::");
+      const title = titleParts.join("::") || code;
+      csv.push(row(code.trim(), title.trim(), item.value));
+    }
+    csv.push("");
+
+    // ── Section 6: Top Searched Issues ────────────────────────────────────
+    csv.push(row("TOP SEARCHED ISSUES"));
+    csv.push(row("Issue", "Count"));
+    for (const item of filteredAnalytics.topSearchedIssues) {
+      csv.push(row(item.name, item.value));
+    }
+    csv.push("");
+
+    // ── Section 7: Ticket Status Distribution ─────────────────────────────
+    csv.push(row("TICKET STATUS DISTRIBUTION"));
+    csv.push(row("Status", "Count"));
+    for (const item of filteredAnalytics.statusDistribution) {
+      csv.push(row(item.name, item.value));
+    }
+    csv.push("");
+
+    // ── Section 8: Staff Load ─────────────────────────────────────────────
+    csv.push(row("STAFF WORKLOAD"));
+    csv.push(row("Technician Name", "Open Tickets Assigned", "Status"));
+    for (const item of filteredAnalytics.staffLoad) {
+      csv.push(row(item.name, item.tickets, item.status));
+    }
+    csv.push("");
+
+    // ── Section 9: Daily Chatbot Interactions ─────────────────────────────
+    csv.push(row("DAILY CHATBOT INTERACTIONS"));
+    csv.push(row("Date", "Interactions"));
+    for (const item of filteredAnalytics.dailyChatbotInteractions) {
+      csv.push(row(item.date, item.interactions));
+    }
+    csv.push("");
+
+    // ── Section 10: Daily Ticket Generation ───────────────────────────────
+    csv.push(row("DAILY TICKET GENERATION"));
+    csv.push(row("Date", "Tickets Created"));
+    for (const item of filteredAnalytics.dailyTicketGeneration) {
+      csv.push(row(item.date, item.tickets));
+    }
+    csv.push("");
+
+    // ── Section 11: Full Ticket List ──────────────────────────────────────
+    csv.push(row("FULL TICKET LIST"));
+    csv.push(row("Ticket ID", "User Name", "Email", "Phone", "Category", "Issue Code", "Issue Title", "Status", "Assigned To", "Language", "Created At", "Closed At", "Resolution Notes"));
+    for (const t of filteredAnalyticsSource.tickets) {
+      csv.push(row(
+        t.id, t.userName, t.userEmail, t.userPhone,
+        t.category, t.issueCode, t.issueTitle,
+        t.status, t.assignedStaffName ?? "",
+        t.language, t.createdAt, t.closedAt ?? "",
+        t.resolutionNotes ?? ""
+      ));
+    }
+
+    // Trigger download
+    const blob = new Blob([csv.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pugarch-analytics-report-${dateLabel}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const activeAnalyticsFilterChips = [
     analyticsFilters.search.trim() ? { key: "search", label: `Search: ${analyticsFilters.search.trim()}`, onRemove: () => updateAnalyticsFilter("search", "") } : null,
     analyticsFilters.dateRange !== "all" ? { key: "dateRange", label: DATE_RANGE_OPTIONS.find((item) => item.value === analyticsFilters.dateRange)?.label || "Date Range", onRemove: () => updateAnalyticsFilter("dateRange", "all") } : null,
@@ -1077,14 +1206,25 @@ export default function AdminView({ onLogout, loggedInStaff }: AdminViewProps) {
                         {filteredAnalyticsSource.tickets.length} matching tickets | {filteredAnalyticsSource.interactions.length} matching interaction records
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={resetAnalyticsFilters}
-                      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-[10px] font-bold uppercase tracking-wide text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      Reset Filters
-                    </button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={resetAnalyticsFilters}
+                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-[10px] font-bold uppercase tracking-wide text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Reset Filters
+                      </button>
+                      <button
+                        type="button"
+                        onClick={downloadReport}
+                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm transition hover:bg-blue-500 active:scale-95"
+                        title="Download full analytics report as CSV"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Download Report
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-6">
