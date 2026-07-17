@@ -4,7 +4,7 @@ import { Lock, Mail, Eye, EyeOff, ShieldCheck, X, AlertCircle } from "lucide-rea
 
 interface LoginModalProps {
   onClose: () => void;
-  onLoginSuccess: () => void;
+  onLoginSuccess: (staff: { id: string; name: string; email: string; role: string }) => void;
 }
 
 export default function LoginModal({ onClose, onLoginSuccess }: LoginModalProps) {
@@ -20,7 +20,7 @@ export default function LoginModal({ onClose, onLoginSuccess }: LoginModalProps)
     setIsSubmitting(true);
 
     try {
-      const res = await fetch("/api/admin/login", {
+      const res = await fetch("/api/staff/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password }),
@@ -29,11 +29,11 @@ export default function LoginModal({ onClose, onLoginSuccess }: LoginModalProps)
       const data = await res.json().catch(() => ({}));
 
       if (res.ok && data.success) {
-        onLoginSuccess();
+        onLoginSuccess(data.staff);
         return;
       }
 
-      setError(data.error || "Invalid administrative credentials.");
+      setError(data.error || "Invalid credentials.");
     } catch {
       setError("Unable to reach the server. Please try again.");
     } finally {

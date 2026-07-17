@@ -1374,6 +1374,55 @@ app.get("/api/staff", asyncHandler(async (req, res) => {
   res.json(staff);
 }));
 
+// Staff / Technician Login
+app.post("/api/staff/login", asyncHandler(async (req, res) => {
+  const { email, password } = req.body ?? {};
+  const adminPassword = normalizeEnvValue(process.env.ADMIN_PASSWORD);
+
+  if (!adminPassword) {
+    return res.status(503).json({ error: "Authentication is not configured on the server." });
+  }
+
+  const normalizedEmail = normalizeEnvValue(String(email || "")).toLowerCase();
+  const normalizedPassword = normalizeEnvValue(String(password || ""));
+
+  if (!normalizedEmail || !normalizedPassword) {
+    return res.status(400).json({ error: "Email and password are required." });
+  }
+
+  // Also allow full admins (ADMIN_EMAILS) to log in via this endpoint
+  const adminEmails = getAdminEmails();
+  const isAdmin = adminEmails.includes(normalizedEmail) && normalizedPassword === adminPassword;
+
+  if (isAdmin) {
+    return res.json({
+      success: true,
+      staff: { id: "ADM-000", name: "Supervisor Admin", email: normalizedEmail, role: "admin" },
+    });
+  }
+
+  // Look up staff member by email
+  const allStaff = await dbService.getStaff();
+  const member = allStaff.find((s) => s.email.toLowerCase() === normalizedEmail);
+
+  if (!member) {
+    return res.status(401).json({ error: "Invalid credentials. No staff account found for this email." });
+  }
+
+  if (member.status !== "active") {
+    return res.status(403).json({ error: "Your account is inactive. Contact a supervisor." });
+  }
+
+  if (normalizedPassword !== adminPassword) {
+    return res.status(401).json({ error: "Invalid credentials." });
+  }
+
+  return res.json({
+    success: true,
+    staff: { id: member.id, name: member.name, email: member.email, role: "technician" },
+  });
+}));
+
 app.post("/api/staff", async (req, res) => {
   const { name, email, phone, status } = req.body;
   if (!name || !email || !phone) {

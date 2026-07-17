@@ -51,6 +51,7 @@ import TicketDetailsPage from "./TicketDetailsPage";
 
 interface AdminViewProps {
   onLogout: () => void;
+  loggedInStaff?: { id: string; name: string; email: string; role: string } | null;
 }
 
 const TICKET_LIST_STATE_KEY = "pugarch_ticket_list_state";
@@ -346,7 +347,7 @@ function getTicketIdFromPath() {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-export default function AdminView({ onLogout }: AdminViewProps) {
+export default function AdminView({ onLogout, loggedInStaff }: AdminViewProps) {
   // Navigation
   const [activeTab, setActiveTab] = useState<"dashboard" | "tickets" | "users" | "staff" | "audit" | "settings">(
     window.location.pathname.startsWith("/admin/tickets") ? "tickets" : "dashboard"
@@ -1002,11 +1003,11 @@ export default function AdminView({ onLogout }: AdminViewProps) {
         <div className="p-4 border-t border-slate-800 space-y-3">
           <div className="flex items-center gap-2.5 px-2">
             <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs text-slate-300 font-bold">
-              SK
+              {(loggedInStaff?.name ?? "A").split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}
             </div>
-            <div>
-              <span className="block text-xs font-bold text-slate-200">Snehal Kolhe</span>
-              <span className="block text-[9px] text-slate-500 font-mono">Supervisor Admin</span>
+            <div className="min-w-0">
+              <span className="block text-xs font-bold text-slate-200 truncate">{loggedInStaff?.name ?? "Admin"}</span>
+              <span className="block text-[9px] text-slate-500 font-mono capitalize">{loggedInStaff?.role === "admin" ? "Supervisor Admin" : "Support Technician"}</span>
             </div>
           </div>
  
