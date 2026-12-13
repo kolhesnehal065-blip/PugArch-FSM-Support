@@ -91,19 +91,22 @@ Common edits:
 
 ### 5. Change Backend API Logic
 
-File:
+Files:
 
 ```text
-server.ts
+src/app/api/**/route.ts   # Next.js App Router API route handlers
+src/server/ai.ts          # Gemini prompts, retries, translation, fallback
+src/server/mailer.ts      # SMTP email transport and templates
+src/server/utils.ts       # Request parsing and shared server helpers
 ```
 
 Common edits:
 
-- API endpoints
-- Gemini prompts
-- SMTP email templates
-- Ticket creation behavior
-- Voice and image processing
+- API endpoints (`src/app/api/`)
+- Gemini prompts (`src/app/api/chat/message/route.ts`, `src/app/api/ocr/route.ts`, `src/app/api/voice/transcribe/route.ts`)
+- SMTP email templates (`src/app/api/tickets/route.ts`, `src/app/api/tickets/[id]/route.ts`)
+- Ticket creation behavior (`src/app/api/tickets/route.ts`)
+- Voice and image processing (`src/app/api/voice/transcribe/route.ts`, `src/app/api/ocr/route.ts`)
 
 ### 6. Change Database Logic
 
@@ -183,14 +186,8 @@ npm audit fix
 # TypeScript check
 npm run lint
 
-# Build frontend
+# Build Next.js app (frontend + API routes)
 npm run build
-
-# Build backend server
-npm run build:server
-
-# Build everything
-npm run build:all
 
 # Run production server
 npm start
@@ -240,7 +237,7 @@ ChatbotView.tsx
   ->
 Text message / Category selection / Voice input / Image upload
   ->
-Express API in server.ts
+Next.js API Route Handlers (src/app/api/**)
   ->
 Gemini AI / Database / SMTP
   ->
@@ -252,7 +249,7 @@ Chatbot UI and Admin Dashboard
 ## Component Tree
 
 ```text
-App
+AppShell (src/components/AppShell.tsx)
 ├── ChatbotView
 │   ├── Header controls
 │   ├── Language selector
@@ -297,7 +294,7 @@ DATABASE_URL=postgresql://USER:PASSWORD@HOST:PORT/DATABASE?sslmode=require
 ## Deployment Checklist
 
 - [ ] Run `npm run lint`
-- [ ] Run `npm run build:all`
+- [ ] Run `npm run build`
 - [ ] Push latest code to GitHub
 - [ ] Add `GEMINI_API_KEY` to hosting provider
 - [ ] Add `ADMIN_EMAILS`
@@ -370,17 +367,17 @@ http://YOUR_IP:3000
 
 - Keep image uploads reasonably small.
 - Use production build before deployment.
-- Watch Vite large chunk warnings during build.
+- Watch Next.js bundle output during `npm run build`.
 - Avoid unnecessary frontend state duplication.
 - Keep AI prompts focused and concise.
 - Use PostgreSQL in production for durable persistence.
 
 ## Useful Links
 
+- [Next.js Docs](https://nextjs.org/docs)
 - [React Docs](https://react.dev/)
 - [TypeScript Docs](https://www.typescriptlang.org/docs/)
-- [Vite Docs](https://vite.dev/)
-- [Express Docs](https://expressjs.com/)
+- [Tailwind CSS Docs](https://tailwindcss.com/docs)
 - [Google AI Studio](https://aistudio.google.com/)
 - [Vercel Docs](https://vercel.com/docs)
 - [Nodemailer Docs](https://nodemailer.com/)

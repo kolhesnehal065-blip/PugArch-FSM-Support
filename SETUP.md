@@ -39,16 +39,15 @@ npm install
 
 This installs the main project dependencies:
 
+- Next.js 15 (App Router)
 - React 19
 - TypeScript
-- Vite
-- Express
 - Google Gemini SDK
 - Nodemailer
 - PostgreSQL driver
 - Recharts
 - Lucide React
-- Tailwind CSS tooling
+- Tailwind CSS v4 tooling
 
 ### Step 1.4: Verify Installation
 
@@ -58,19 +57,13 @@ Run TypeScript checks:
 npm run lint
 ```
 
-Run the frontend build:
+Run the Next.js production build:
 
 ```bash
 npm run build
 ```
 
-Run the server build:
-
-```bash
-npm run build:server
-```
-
-If all commands succeed, continue to the configuration phase.
+If both commands succeed, continue to the configuration phase.
 
 ## Phase 2: Environment Configuration
 
@@ -688,13 +681,12 @@ Estimated time: **10-20 minutes**
 ### Step 11.1: Run Production Build
 
 ```bash
-npm run build:all
+npm run build
 ```
 
 Expected result:
 
-- Frontend builds into `dist/`.
-- Server bundles into `dist/server.cjs`.
+- Next.js compiles pages and API routes into `.next/`.
 
 ### Step 11.2: Run Production Server Locally
 

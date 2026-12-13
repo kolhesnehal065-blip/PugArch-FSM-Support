@@ -1,3 +1,5 @@
+"use client";
+
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { 
@@ -121,6 +123,9 @@ function createChatSessionId(): string {
 }
 
 function getOrCreateChatSessionId(): string {
+  if (typeof window === "undefined") {
+    return "";
+  }
   const existing = localStorage.getItem(CHAT_SESSION_KEY);
   if (existing) {
     return existing;

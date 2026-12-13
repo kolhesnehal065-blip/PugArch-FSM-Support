@@ -1,3 +1,5 @@
+"use client";
+
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { 
   BarChart, 
@@ -21,7 +23,6 @@ import {
   Users as UsersIcon, 
   ShieldAlert, 
   FileSpreadsheet, 
-  Settings as SettingsIcon, 
   LogOut, 
   Search, 
   UserPlus, 
@@ -343,14 +344,15 @@ function buildAnalyticsFromSource(tickets: Ticket[], interactions: ChatbotIntera
 }
 
 function getTicketIdFromPath() {
+  if (typeof window === "undefined") return null;
   const match = window.location.pathname.match(/^\/admin\/tickets\/([^/]+)$/);
   return match ? decodeURIComponent(match[1]) : null;
 }
 
 export default function AdminView({ onLogout, loggedInStaff }: AdminViewProps) {
   // Navigation
-  const [activeTab, setActiveTab] = useState<"dashboard" | "tickets" | "users" | "staff" | "audit" | "settings">(
-    window.location.pathname.startsWith("/admin/tickets") ? "tickets" : "dashboard"
+  const [activeTab, setActiveTab] = useState<"dashboard" | "tickets" | "users" | "staff" | "audit">(
+    typeof window !== "undefined" && window.location.pathname.startsWith("/admin/tickets") ? "tickets" : "dashboard"
   );
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [ticketDetailId, setTicketDetailId] = useState<string | null>(getTicketIdFromPath);
@@ -1106,8 +1108,7 @@ export default function AdminView({ onLogout, loggedInStaff }: AdminViewProps) {
               { id: "tickets", label: "Support Tickets", icon: TicketIcon },
               { id: "users", label: "User Database", icon: UsersIcon },
               { id: "staff", label: "Support Technicians", icon: ShieldAlert },
-              { id: "audit", label: "Security Audit Logs", icon: FileSpreadsheet },
-              { id: "settings", label: "Diagnostic Settings", icon: SettingsIcon }
+              { id: "audit", label: "Security Audit Logs", icon: FileSpreadsheet }
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -2050,61 +2051,6 @@ export default function AdminView({ onLogout, loggedInStaff }: AdminViewProps) {
                       ))}
                     </tbody>
                   </table>
-                </div>
-              </div>
-            )}
-
-            {/* ── TAB 6: DIAGNOSTICS & SYSTEM CONFIG ── */}
-            {activeTab === "settings" && (
-              <div className="space-y-4 sm:space-y-6 max-w-2xl">
-                {/* SMTP Setup */}
-                <div className="bg-white border border-slate-200/80 p-4 sm:p-5 rounded-xl shadow-sm space-y-3 sm:space-y-4">
-                  <h3 className="font-bold text-[10px] sm:text-xs uppercase tracking-wider text-slate-700 flex items-center gap-1.5 sm:gap-2">
-                    <Database className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600" />
-                    SMTP Server Diagnostic Credentials
-                  </h3>
-                  <div className="space-y-2 sm:space-y-3 font-mono text-[10px] sm:text-xs">
-                    <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-2">
-                      <span className="text-slate-400">SMTP Host:</span>
-                      <span className="sm:col-span-2 text-slate-700 font-semibold">smtp.gmail.com (SSL Port 587)</span>
-                    </div>
-                    <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-2">
-                      <span className="text-slate-400">Dispatch Sender Email:</span>
-                      <span className="sm:col-span-2 text-slate-700 font-semibold">Configured via SMTP_USER</span>
-                    </div>
-                    <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-2">
-                      <span className="text-slate-400">Support Alert Target:</span>
-                      <span className="sm:col-span-2 text-blue-600 font-bold">Configured via SUPPORT_ALERT_EMAIL</span>
-                    </div>
-                    <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-2">
-                      <span className="text-slate-400">SMTP Service Connection:</span>
-                      <span className="sm:col-span-2 text-green-600 flex items-center gap-1 sm:gap-1.5 font-bold">
-                        <CheckCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Ready & Authorized
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* AI Configuration */}
-                <div className="bg-white border border-slate-200/80 p-4 sm:p-5 rounded-xl shadow-sm space-y-3 sm:space-y-4">
-                  <h3 className="font-bold text-[10px] sm:text-xs uppercase tracking-wider text-slate-700 flex items-center gap-1.5 sm:gap-2">
-                    <Sliders className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600" />
-                    Gemini Multimodal NLP & Vision AI Config
-                  </h3>
-                  <div className="space-y-2 sm:space-y-3 font-mono text-[10px] sm:text-xs">
-                    <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-2">
-                      <span className="text-slate-400">SDK Engine Library:</span>
-                      <span className="sm:col-span-2 text-slate-700 font-semibold">@google/genai ^2.4.0</span>
-                    </div>
-                    <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-2">
-                      <span className="text-slate-500 text-slate-400">Model Deployment:</span>
-                      <span className="sm:col-span-2 text-slate-700 font-semibold">gemini-3.5-flash</span>
-                    </div>
-                    <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-2">
-                      <span className="text-slate-400">Active Integrations:</span>
-                      <span className="sm:col-span-2 text-slate-600">Semantic issue matching, OCR Image Extraction, voice transcription (Speech-to-Text)</span>
-                    </div>
-                  </div>
                 </div>
               </div>
             )}

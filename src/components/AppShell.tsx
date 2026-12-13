@@ -1,14 +1,29 @@
-import React, { useState } from "react";
-import ChatbotView from "./components/ChatbotView";
-import AdminView from "./components/AdminView";
-import LoginModal from "./components/LoginModal";
+"use client";
+
+import React, { useEffect, useState } from "react";
+import ChatbotView from "./ChatbotView";
+import AdminView from "./AdminView";
+import LoginModal from "./LoginModal";
 
 type LoggedInStaff = { id: string; name: string; email: string; role: string };
 
-export default function App() {
-  const [isAdminView, setIsAdminView] = useState(() => window.location.pathname.startsWith("/admin"));
+interface AppShellProps {
+  initialAdmin?: boolean;
+}
+
+export default function AppShell({ initialAdmin = false }: AppShellProps) {
+  const [isAdminView, setIsAdminView] = useState(initialAdmin);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [loggedInStaff, setLoggedInStaff] = useState<LoggedInStaff | null>(null);
+
+  useEffect(() => {
+    const syncRoute = () => {
+      setIsAdminView(window.location.pathname.startsWith("/admin"));
+    };
+    syncRoute();
+    window.addEventListener("popstate", syncRoute);
+    return () => window.removeEventListener("popstate", syncRoute);
+  }, []);
 
   const handleAdminLoginSuccess = (staff: LoggedInStaff) => {
     setLoggedInStaff(staff);
@@ -32,9 +47,7 @@ export default function App() {
 
   return (
     <div className="min-h-[100dvh] overflow-x-hidden bg-slate-100">
-      <ChatbotView
-        onAdminLoginClick={() => setShowLoginModal(true)}
-      />
+      <ChatbotView onAdminLoginClick={() => setShowLoginModal(true)} />
 
       {showLoginModal && (
         <LoginModal

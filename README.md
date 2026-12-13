@@ -2,10 +2,10 @@
 
 An AI-powered, mobile-first support chatbot for the **PugArch FSM** application. It helps field-service users report issues, receive AI-assisted guidance, upload screenshots, record voice messages, and escalate unresolved problems into trackable support tickets.
 
+![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=fff)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=111)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=fff)
-![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=fff)
-![Express](https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=fff)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=fff)
 ![Gemini](https://img.shields.io/badge/Gemini_AI-Enabled-4285F4?logo=google&logoColor=fff)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Ready-4169E1?logo=postgresql&logoColor=fff)
 ![License](https://img.shields.io/badge/License-Proprietary-lightgrey)
@@ -26,22 +26,45 @@ An AI-powered, mobile-first support chatbot for the **PugArch FSM** application.
 ## 📋 Project Structure
 
 ```text
-api/
-  index.ts                    # Vercel serverless entry point
-
 src/
-  App.tsx                     # Main app view switcher
-  main.tsx                    # React entry point
-  index.css                   # Global styling
+  app/
+    layout.tsx                # Root Next.js App Router layout
+    globals.css               # Global Tailwind CSS v4 styling
+    page.tsx                  # Home route (/) rendering AppShell
+    admin/
+      [[...slug]]/
+        page.tsx              # Admin portal routes (/admin, /admin/tickets, etc.)
+    api/
+      health/route.ts         # GET /api/health
+      admin/login/route.ts    # POST /api/admin/login
+      staff/login/route.ts    # POST /api/staff/login
+      chat/message/route.ts   # POST /api/chat/message
+      issues/[subCode]/route.ts # POST /api/issues/:subCode
+      ocr/route.ts            # POST /api/ocr
+      voice/transcribe/route.ts # POST /api/voice/transcribe
+      chatbot-interactions/route.ts # POST /api/chatbot-interactions
+      tickets/route.ts        # GET, POST /api/tickets
+      tickets/history/route.ts # POST /api/tickets/history
+      tickets/[id]/route.ts   # PUT /api/tickets/:id
+      users/route.ts          # GET /api/users
+      staff/route.ts          # GET, POST /api/staff
+      staff/[id]/route.ts     # PUT, DELETE /api/staff/:id
+      email/test/route.ts     # POST /api/email/test
+      audit-logs/route.ts     # GET /api/audit-logs
+      analytics/route.ts      # GET /api/analytics
 
   components/
+    AppShell.tsx              # Client app view switcher (Chatbot / Admin)
     ChatbotView.tsx           # Main chatbot interface
     AdminView.tsx             # Admin dashboard
     TicketDetailsPage.tsx     # Detailed ticket management screen
-    LoginModal.tsx            # Admin login modal
+    LoginModal.tsx            # Admin & staff login modal
 
   server/
     db.ts                     # Database service, schema, seed data, SQLite/Postgres support
+    ai.ts                     # Gemini AI client, retries, translation, and keyword fallback
+    mailer.ts                 # Nodemailer SMTP transport and email helpers
+    utils.ts                  # Shared server helpers and JSON body parsing
 
   shared/
     issues.ts                 # Issue metadata used by support flow
@@ -51,8 +74,8 @@ src/
 Configuration Files:
   package.json                # Scripts and dependencies
   tsconfig.json               # TypeScript configuration
-  vite.config.ts              # Vite configuration
-  vercel.json                 # Vercel deployment configuration
+  next.config.ts              # Next.js configuration
+  postcss.config.mjs          # PostCSS / Tailwind CSS v4 configuration
   .env.example                # Environment variables template
 ```
 
@@ -131,7 +154,7 @@ http://localhost:3000
 ### 6. Build for Production
 
 ```bash
-npm run build:all
+npm run build
 npm start
 ```
 
@@ -391,14 +414,14 @@ For Gmail, use a Google App Password instead of your normal account password.
 4. Set `DATABASE_URL` to a remote PostgreSQL database.
 5. Deploy.
 
-Vercel uses `vercel.json` and the `api/index.ts` entry point for serverless API routing.
+Vercel automatically detects Next.js App Router pages and API routes (`src/app/api/**`) for serverless deployment.
 
 ### Self-Hosted Deployment
 
 Build the application:
 
 ```bash
-npm run build:all
+npm run build
 ```
 
 Start the production server:
@@ -413,12 +436,10 @@ npm start
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Start the development server |
-| `npm run build` | Build the React frontend |
-| `npm run build:server` | Bundle the Express server |
-| `npm run build:all` | Build frontend and backend together |
-| `npm start` | Run production server |
-| `npm run lint` | Run TypeScript checks |
+| `npm run dev` | Start the Next.js development server on port 3000 |
+| `npm run build` | Build the Next.js application for production |
+| `npm start` | Start the Next.js production server on port 3000 |
+| `npm run lint` | Run TypeScript checks (`tsc --noEmit`) |
 
 ### Gemini Model Usage
 
@@ -466,7 +487,7 @@ The server uses Gemini model fallbacks to keep AI features resilient when a mode
 ## 📊 Performance
 
 - Mobile-first interface for fast support access.
-- Vite production build for optimized frontend assets.
+- Next.js production build for optimized frontend and API routes.
 - Server-side AI calls with fallback handling.
 - SQLite local mode for fast development setup.
 - PostgreSQL production mode for scalable deployed persistence.
@@ -511,4 +532,4 @@ For issues or questions:
 
 GitHub: [kolhesnehal065-blip](https://github.com/kolhesnehal065-blip)
 
-Built with: **React 19 • TypeScript • Vite • Express • Gemini API**
+Built with: **Next.js 15 • React 19 • TypeScript • Tailwind CSS • Gemini API**

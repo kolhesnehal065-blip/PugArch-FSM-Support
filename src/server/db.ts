@@ -96,8 +96,6 @@ function getDatabasePath(): string {
   return path.isAbsolute(databaseUrl) ? databaseUrl : path.resolve(process.cwd(), databaseUrl);
 }
 
-validateDatabaseConfiguration();
-
 const DB_PATH = getDatabasePath();
 const USE_POSTGRES = isPostgresUrl();
 const SSL_UNSUPPORTED_MESSAGE = "does not support SSL connections";
